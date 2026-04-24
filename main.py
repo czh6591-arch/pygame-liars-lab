@@ -217,7 +217,7 @@ class LiarsBarGame:
         self.last_played_cards = []
         self.message = ""
         self.message_timer = 0
-        self.selected_cards = []
+        self.selected_card_indices = []
         self.challenge_shown = False
         self.waiting_for_animation = False
         
@@ -237,22 +237,14 @@ class LiarsBarGame:
         ]
         
         self.play_buttons = [
-            Button(200, 500, 120, 50, "出牌", BLUE, (0, 150, 255), self._play_cards),
-            Button(480, 500, 120, 50, "质疑", RED, (200, 0, 0), self._challenge)
-        ]
-        
-        self.card_count_buttons = [
-            Button(100, 450, 80, 40, "1张", LIGHT_GRAY, GRAY, lambda: self._set_card_count(1)),
-            Button(200, 450, 80, 40, "2张", LIGHT_GRAY, GRAY, lambda: self._set_card_count(2)),
-            Button(300, 450, 80, 40, "3张", LIGHT_GRAY, GRAY, lambda: self._set_card_count(3))
+            Button(200, 520, 120, 50, "出牌", BLUE, (0, 150, 255), self._play_cards),
+            Button(480, 520, 120, 50, "质疑", RED, (200, 0, 0), self._challenge)
         ]
         
         self.game_over_buttons = [
             Button(200, 400, 150, 60, "再来一局", GREEN, (0, 200, 0), self._restart_game),
             Button(450, 400, 150, 60, "返回标题", BLUE, (0, 150, 255), self._go_to_title)
         ]
-        
-        self.selected_card_count = 1
 
     def _go_to_title(self):
         self.state = GameState.TITLE
@@ -285,15 +277,10 @@ class LiarsBarGame:
         self.last_played_cards = []
         self.message = f"{self.players[self.current_player_index].name}的回合"
         self.message_timer = FPS * 2
-        self.selected_cards = []
-        self.selected_card_count = 1
+        self.selected_card_indices = []
         self.challenge_shown = False
         self.waiting_for_animation = False
         self.state = GameState.GAME_PLAY
-
-    def _set_card_count(self, count):
-        self.selected_card_count = count
-        self.selected_cards = []
 
     def _get_alive_players(self):
         return [p for p in self.players if not p.is_eliminated]
@@ -323,23 +310,25 @@ class LiarsBarGame:
             self.message_timer = FPS * 2
             return
         
-        if len(self.selected_cards) != self.selected_card_count:
-            self.message = f"请选择{self.selected_card_count}张牌"
+        if len(self.selected_card_indices) == 0:
+            self.message = "请至少选择1张牌"
+            self.message_timer = FPS * 2
+            return
+        
+        if len(self.selected_card_indices) > 3:
+            self.message = "最多只能出3张牌"
             self.message_timer = FPS * 2
             return
         
         self.last_player = current
-        self.last_played_cards = self.selected_cards.copy()
+        self.last_played_cards = [current.hand[i].value for i in sorted(self.selected_card_indices, reverse=True)]
         
-        for card_value in self.selected_cards:
-            for i, card in enumerate(current.hand):
-                if card.value == card_value:
-                    current.hand.pop(i)
-                    break
+        for i in sorted(self.selected_card_indices, reverse=True):
+            current.hand.pop(i)
         
-        self.message = f"{current.name}出了{len(self.selected_cards)}张牌"
+        self.message = f"{current.name}出了{len(self.last_played_cards)}张牌"
         self.message_timer = FPS * 2
-        self.selected_cards = []
+        self.selected_card_indices = []
         
         self._next_turn()
 
@@ -414,12 +403,12 @@ class LiarsBarGame:
         next_player = alive[next_idx]
         
         self.current_player_index = self.players.index(next_player)
+        self.selected_card_indices = []
         
         if self._is_only_one_with_cards():
             if not next_player.has_cards():
                 self.message = f"只有一个玩家有牌了，{next_player.name}必须质疑"
                 self.message_timer = FPS * 2
-                self.waiting_for_animation = True
             else:
                 self.message = f"{next_player.name}必须质疑，因为其他人都没牌了"
                 self.message_timer = FPS * 2
@@ -439,14 +428,15 @@ class LiarsBarGame:
         
         for i, card in enumerate(player.hand):
             card_x = start_x + i * spacing
-            card_rect = pygame.Rect(card_x, 300, 80, 120)
+            y_offset = -20 if i in self.selected_card_indices else 0
+            card_rect = pygame.Rect(card_x, 350 + y_offset, 80, 120)
             
             if card_rect.collidepoint(mouse_pos):
-                if card.value in self.selected_cards:
-                    self.selected_cards.remove(card.value)
+                if i in self.selected_card_indices:
+                    self.selected_card_indices.remove(i)
                 else:
-                    if len(self.selected_cards) < self.selected_card_count:
-                        self.selected_cards.append(card.value)
+                    if len(self.selected_card_indices) < 3:
+                        self.selected_card_indices.append(i)
                 break
 
     def handle_event(self, event):
@@ -469,9 +459,6 @@ class LiarsBarGame:
                 if event.type == pygame.MOUSEBUTTONDOWN or event.type == pygame.KEYDOWN:
                     self.waiting_for_animation = False
             else:
-                for btn in self.card_count_buttons:
-                    btn.handle_event(event)
-                
                 can_play = self.last_player is None or not self._is_only_one_with_cards()
                 can_challenge = self.last_player is not None
                 
@@ -561,11 +548,8 @@ class LiarsBarGame:
             screen.blit(msg_surf, msg_rect)
         
         if not self.waiting_for_animation:
-            for btn in self.card_count_buttons:
-                btn.draw(screen)
-            
-            count_text = font_tiny.render(f"已选择: {len(self.selected_cards)}/{self.selected_card_count}", True, WHITE)
-            screen.blit(count_text, (450, 460))
+            count_text = font_tiny.render(f"已选择: {len(self.selected_card_indices)}/3 (点击牌选择，最多3张)", True, WHITE)
+            screen.blit(count_text, (250, 480))
             
             for btn in self.play_buttons:
                 btn.draw(screen)
@@ -575,9 +559,9 @@ class LiarsBarGame:
         current = self.players[self.current_player_index]
         
         positions = [
-            (100, 100),
-            (700, 100),
-            (700, 300)
+            (100, 80),
+            (700, 80),
+            (700, 280)
         ]
         
         pos_idx = 0
@@ -587,37 +571,34 @@ class LiarsBarGame:
                 pos_idx += 1
                 
                 name_text = font_small.render(player.name, True, WHITE)
-                screen.blit(name_text, (x - 40, y - 30))
+                screen.blit(name_text, (x - 40, y - 60))
                 
                 hp_text = font_tiny.render(f"HP: {player.hp}", True, RED)
-                screen.blit(hp_text, (x - 40, y - 5))
+                screen.blit(hp_text, (x - 40, y - 35))
                 
                 card_count = len(player.hand)
                 for i in range(min(card_count, 5)):
                     Card('?').draw(screen, x + i * 20, y, face_up=False, small=True)
-                
-                if player == current:
-                    pygame.draw.rect(screen, GOLD, (x - 50, y - 35, 200, 140), 3)
 
     def _draw_current_player_hand(self, player):
         name_text = font_medium.render(player.name, True, GOLD)
-        screen.blit(name_text, (150, 270))
+        screen.blit(name_text, (150, 300))
         
         hp_text = font_small.render(f"HP: {player.hp}", True, RED)
-        screen.blit(hp_text, (150, 300))
+        screen.blit(hp_text, (150, 340))
         
         start_x = 150
         spacing = 90
         
         for i, card in enumerate(player.hand):
             x = start_x + i * spacing
-            is_selected = card.value in self.selected_cards
+            is_selected = i in self.selected_card_indices
             y_offset = -20 if is_selected else 0
             
-            card.draw(screen, x, 300 + y_offset)
+            card.draw(screen, x, 350 + y_offset)
             
             if is_selected:
-                pygame.draw.rect(screen, GOLD, (x - 2, 300 + y_offset - 2, 84, 124), 3)
+                pygame.draw.rect(screen, GOLD, (x - 2, 350 + y_offset - 2, 84, 124), 3)
 
     def _draw_challenge_result(self):
         self._draw_game_play()
