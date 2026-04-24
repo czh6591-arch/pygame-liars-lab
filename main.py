@@ -23,10 +23,36 @@ screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption("Liar's Bar - 骗子酒吧")
 clock = pygame.time.Clock()
 
-font_large = pygame.font.Font(None, 72)
-font_medium = pygame.font.Font(None, 48)
-font_small = pygame.font.Font(None, 36)
-font_tiny = pygame.font.Font(None, 24)
+def get_chinese_font(size):
+    chinese_fonts = [
+        "microsoftyahei",
+        "simhei",
+        "simsun",
+        "msyh",
+        "stkaiti",
+        "fangsong",
+        "youyuan",
+        "STSong",
+        "PingFang SC",
+        "Heiti SC",
+        "Arial Unicode MS"
+    ]
+    
+    for font_name in chinese_fonts:
+        try:
+            font = pygame.font.SysFont(font_name, size)
+            test_surface = font.render("测试", True, BLACK)
+            if test_surface.get_width() > 0:
+                return font
+        except:
+            continue
+    
+    return pygame.font.Font(None, size)
+
+font_large = get_chinese_font(72)
+font_medium = get_chinese_font(48)
+font_small = get_chinese_font(36)
+font_tiny = get_chinese_font(24)
 
 CARD_VALUES = ['J', 'Q', 'K', 'Joker']
 
